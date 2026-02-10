@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Baseball Score Master - Pro</title>
+    <style>
+        :root {
+            --primary: #00d2ff; --bg-dark: #0a0e14;
+            --card-bg: rgba(20, 30, 45, 0.95); --accent-blue: #00f2ff;
+            --accent-orange: #ff9d00; --accent-red: #ff3c3c; --accent-green: #00ff88;
+        }
+        body { 
+            font-family: 'Hiragino Kaku Gothic ProN', sans-serif; 
+            background: var(--bg-dark); color: #fff; margin: 0; padding: 10px 5px; 
+            display: flex; flex-direction: column; align-items: center; min-height: 100vh;
+        }
+
+        /* スコアボード */
+        .board-container { width: 100%; max-width: 600px; background: var(--card-bg); padding: 5px; border-radius: 8px; border: 1px solid var(--primary); margin-bottom: 10px; }
+        table { width: 100%; border-collapse: collapse; text-align: center; font-size: 12px; }
+        td { border: 1px solid rgba(255,255,255,0.15); padding: 4px; font-weight: bold; }
+
+        /* グラウンド */
+        .field-container {
+            position: relative; width: 340px; height: 280px; 
+            background: radial-gradient(circle at center, #3a7bd5 0%, #2d5a27 40%, #1b3d18 100%);
+            border: 2px solid #fff; border-radius: 50% 50% 0 0; margin-bottom: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5); flex-shrink: 0;
+        }
+        .diamond-line { position: absolute; bottom: 45px; left: 50%; transform: translateX(-50%) rotate(45deg); width: 100px; height: 100px; border: 2px solid rgba(255,255,255,0.5); background: #a67c52; }
+        .base { position: absolute; width: 20px; height: 20px; background: #fff; transform: rotate(-45deg); z-index: 10; border: 1px solid #555; }
+        .base.runner { background: var(--accent-red); box-shadow: 0 0 10px var(--accent-red); }
+        
+        .player-label {
+            position: absolute; font-size: 11px; background: rgba(0,0,0,0.7);
+            padding: 2px 6px; border-radius: 4px; border: 1px solid var(--primary);
+            transform: translateX(-50%); white-space: nowrap; 
+        }
+        #pos-1 { bottom: 115px; left: 50%; } #pos-2 { bottom: 15px; left: 50%; }
+        #pos-3 { bottom: 115px; left: 78%; } #pos-4 { bottom: 165px; left: 70%; }
+        #pos-5 { bottom: 115px; left: 22%; } #pos-6 { bottom: 165px; left: 30%; }
+        #pos-7 { top: 70px; left: 20%; } #pos-8 { top: 40px; left: 50%; } #pos-9 { top: 70px; left: 80%; }
+
+        /* 操作パネル */
+        .panel { width: 100%; max-width: 500px; background: var(--card-bg); border-radius: 12px; padding: 10px; border: 1px solid #334; margin-bottom: 15px; }
+        .indicator { display: flex; justify-content: space-between; align-items: center; background: #000; padding: 8px 15px; border-radius: 6px; margin-bottom: 10px; }
+        .out-dot { width: 15px; height: 15px; border-radius: 50%; background: #333; border: 1px solid #555; margin-left: 5px; }
+        .out-active { background: var(--accent-red); box-shadow: 0 0 5px var(--accent-red); }
+
+        .btn-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 6px; }
+        button { background: #1a2a44; border: 1px solid #445; color: #e0e0e0; padding: 12px 2px; border-radius: 6px; font-weight: bold; font-size: 11px; cursor: pointer; }
+        .btn-hit { border-color: var(--accent-blue); color: var(--accent-blue); }
+        .btn-out { border-color: var(--accent-red); color: var(--accent-red); }
+        
+        /* ログ */
+        #log { 
+            width: 100%; max-width: 500px; 
+            background: rgba(0,0,0,0.4); border-radius: 8px; 
+            padding: 10px; margin-bottom: 20px; border: 1px solid #333;
+            overflow: visible; height: auto; 
+        }
+        .log-line { border-bottom: 1px solid rgba(255,255,255,0.05); padding: 6px 0; font-size: 14px; }
+        .log-name { color: #fbc02d; font-weight: bold; margin-right: 5px; }
+        .out-label { color: var(--accent-red); font-weight: bold; }
+
+        /* メンバー表 */
+        .lineup-container { width: 100%; max-width: 500px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 50px; }
+        .lineup-col { background: var(--card-bg); border: 1px solid #334; border-radius: 8px; padding: 8px; }
+        .team-input { width: 100%; background: #000; color: #fff; border: 1px solid var(--primary); border-radius: 4px; padding: 6px; font-size: 12px; margin-bottom: 10px; text-align: center; }
+        .input-row { display: flex; margin-bottom: 4px; }
+        .pos-select { width: 35px; background: #000; color: var(--accent-blue); border: 1px solid #333; }
+        .name-input { flex: 1; background: #111; color: #fff; border: 1px solid #333; padding: 4px; }
+        .current-batter-row .name-input { background: rgba(0, 210, 255, 0.2); border-color: var(--accent-blue); }
+
+        /* モーダル */
+        #modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 9999; flex-direction: column; justify-content: center; align-items: center; }
+        .modal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 90%; max-width: 360px; }
+        .modal-btn { background: #223; color: #fff; border: 1px solid #445; padding: 20px 0; font-size: 16px; border-radius: 8px; }
+        .btn-cancel { margin-top: 20px; width: 80%; padding: 12px; background: var(--accent-red); border: none; color: #fff; border-radius: 30px; }
+    </style>
+</head>
+<body>
+
+    <div class="board-container">
+        <table>
+            <thead><tr><th>TEAM</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>R</th><th>H</th></tr></thead>
+            <tbody>
+                <tr id="top-row"><td id="board-name-top" style="color:var(--accent-blue)">先攻</td><td class="s-1">0</td><td class="s-2">0</td><td class="s-3">0</td><td class="s-4">0</td><td class="s-5">0</td><td class="s-6">0</td><td class="s-7">0</td><td class="r-t" style="color:#fbc02d">0</td><td class="h-t">0</td></tr>
+                <tr id="bot-row"><td id="board-name-bot" style="color:var(--accent-orange)">後攻</td><td class="s-1">0</td><td class="s-2">0</td><td class="s-3">0</td><td class="s-4">0</td><td class="s-5">0</td><td class="s-6">0</td><td class="s-7">0</td><td class="r-t" style="color:#fbc02d">0</td><td class="h-t">0</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="field-container">
+        <div class="diamond-line">
+            <div id="base-1" class="base" style="top:-10px; right:-10px;" onclick="toggleBase(1)"></div>
+            <div id="base-2" class="base" style="top:-10px; left:-10px;" onclick="toggleBase(2)"></div>
+            <div id="base-3" class="base" style="bottom:-10px; left:-10px;" onclick="toggleBase(3)"></div>
+        </div>
+        <div id="pos-1" class="player-label"></div><div id="pos-2" class="player-label"></div>
+        <div id="pos-3" class="player-label"></div><div id="pos-4" class="player-label"></div>
+        <div id="pos-5" class="player-label"></div><div id="pos-6" class="player-label"></div>
+        <div id="pos-7" class="player-label"></div><div id="pos-8" class="player-label"></div>
+        <div id="pos-9" class="player-label"></div>
+    </div>
+
+    <div class="panel">
+        <div class="indicator">
+            <div id="game-info" style="font-weight:bold; color:var(--accent-blue)">1回表 攻撃中</div>
+            <div style="display:flex"><div id="o1" class="out-dot"></div><div id="o2" class="out-dot"></div></div>
+        </div>
+        <div class="btn-row">
+            <button class="btn-hit" onclick="openMenu('hit_type', '出塁の種類')">出塁</button>
+            <button class="btn-out" onclick="openMenu('out_type', '')">アウト</button>
+            <button style="color:var(--accent-red)" onclick="confirmDP()">併殺(DP)</button>
+            <button onclick="openMenu('loc_run', '走者死')">走者死</button>
+        </div>
+        <div class="btn-row">
+            <button onclick="recordPlay('四球', '四球', true)">四球</button>
+            <button style="color:var(--accent-green)" onclick="openMenu('adv_type', '進塁の理由')">進塁</button>
+            <button style="color:var(--accent-red)" onclick="openMenu('loc_run', '盗塁死')">盗塁死</button>
+            <button onclick="recordPlay('進塁/E', 'E', true)">失策/野選</button>
+        </div>
+        <div class="btn-row">
+            <button style="color:#fbc02d" onclick="addScore(1)">得点 +1</button>
+            <button onclick="undo()">戻す</button>
+            <button onclick="nextBatter()">次打者</button>
+            <button style="background:#0077ff; color:#fff" onclick="changeInning()">チェンジ</button>
+        </div>
+    </div>
+
+    <div id="log"></div>
+
+    <div class="lineup-container">
+        <div class="lineup-col">
+            <input type="text" id="team-name-top" class="team-input" value="先攻" oninput="syncTeamNames()">
+            <div id="lineup-top"></div>
+        </div>
+        <div class="lineup-col">
+            <input type="text" id="team-name-bot" class="team-input" value="後攻" oninput="syncTeamNames()">
+            <div id="lineup-bot"></div>
+        </div>
+    </div>
+
+    <div id="modal-overlay">
+        <div id="modal-title" style="margin-bottom:15px; font-weight:bold; color:var(--accent-blue)"></div>
+        <div id="modal-grid" class="modal-grid"></div>
+        <button class="btn-cancel" onclick="closeMenu()">キャンセル</button>
+    </div>
+
+    <script>
+        const posMap = { 1:"投", 2:"捕", 3:"一", 4:"二", 5:"三", 6:"遊", 7:"左", 8:"中", 9:"右" };
+        const zoneMap = { "7":"左", "8":"中", "9":"右", "78":"左中", "89":"右中", "4":"二", "6":"遊", "5":"三", "3":"一", "1":"投", "2":"捕", "int":"内", "safe":"-" };
+
+        let state = {
+            inn: 1, isTop: true, outs: 0, 
+            score: { t: Array(9).fill(0), b: Array(9).fill(0) },
+            hits: { t: 0, b: 0 }, runners: [false, false, false], order: { t: 1, b: 1 }
+        };
+        let historyStack = [];
+        let tempType = ""; 
+
+        window.onload = () => { renderLineup('top'); renderLineup('bot'); updateUI(); addLog("--- プレイボール ---"); };
+
+        function renderLineup(side) {
+            let html = '';
+            for(let i=1; i<=9; i++) {
+                html += `<div class="input-row" id="row-${side}-${i}">
+                    <select class="pos-select" id="pos-${side}-${i}" onchange="updateFieldNames()">
+                        <option value="0">-</option>${Object.entries(posMap).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}
+                    </select>
+                    <input type="text" class="name-input" id="name-${side}-${i}" placeholder="打者${i}" oninput="updateFieldNames()">
+                </div>`;
+            }
+            document.getElementById(`lineup-${side}`).innerHTML = html;
+        }
+
+        function syncTeamNames() {
+            document.getElementById('board-name-top').innerText = document.getElementById('team-name-top').value || "先攻";
+            document.getElementById('board-name-bot').innerText = document.getElementById('team-name-bot').value || "後攻";
+            updateUI();
+        }
+
+        function getCurrentName() {
+            const side = state.isTop ? 'top' : 'bot';
+            const idx = state.isTop ? state.order.t : state.order.b;
+            return document.getElementById(`name-${side}-${idx}`).value || `打者${idx}`;
+        }
+
+        function updateFieldNames() {
+            const defSide = state.isTop ? 'bot' : 'top';
+            for(let p=1; p<=9; p++) { const el = document.getElementById(`pos-${p}`); el.innerText = ""; el.style.display = "none"; }
+            for(let i=1; i<=9; i++) {
+                const pVal = document.getElementById(`pos-${defSide}-${i}`).value;
+                const nVal = document.getElementById(`name-${defSide}-${i}`).value;
+                if(pVal >= 1 && pVal <= 9) {
+                    const el = document.getElementById(`pos-${pVal}`);
+                    el.innerText = nVal || posMap[pVal]; el.style.display = "block";
+                }
+            }
+        }
+
+        function openMenu(type, title) {
+            const grid = document.getElementById('modal-grid');
+            const titleEl = document.getElementById('modal-title');
+            grid.innerHTML = ''; titleEl.innerText = title;
+
+            if (type === 'hit_type') {
+                ["単打", "2BH", "3BH", "HR"].forEach(h => createBtn(h, () => { tempType=h; openMenu('hit_zone', '打球方向'); }));
+                createBtn("内安", () => { tempType="内安"; recordOnBase("内野安打", "int"); });
+                createBtn("振り逃げ", () => { tempType="振り逃げ"; recordOnBase("振り逃げ", "safe"); });
+            } else if (type === 'hit_zone') {
+                ["7","78","8","89","9","6","5","4","3"].forEach(z => createBtn(zoneMap[z], () => recordOnBase(tempType, z)));
+            } else if (type === 'out_type') {
+                ["ゴロ", "フライ", "ライナー", "三振"].forEach(t => createBtn(t, () => t==="三振" ? (recordOut("三振",""), closeMenu()) : (tempType=t, openMenu('out_zone', '方向'))));
+            } else if (type === 'out_zone') {
+                [1,2,3,4,5,6,7,8,9].forEach(p => createBtn(posMap[p], () => (recordOut(tempType, posMap[p]), closeMenu())));
+            } 
+            // ★追加：進塁の理由選択
+            else if (type === 'adv_type') {
+                createBtn("盗塁", () => { tempType="盗塁"; openMenu('adv_base', '進塁先'); });
+                createBtn("PB/WP", () => { tempType="PB/WP"; openMenu('adv_base', '進塁先'); });
+                createBtn("その他", () => { tempType="進塁"; openMenu('adv_base', '進塁先'); });
+            }
+            // ★追加：進塁先の塁選択
+            else if (type === 'adv_base') {
+                ["二塁", "三塁", "本塁"].forEach(b => createBtn(b, () => { recordPlay(tempType, b, false); closeMenu(); }));
+            }
+            else if (type === 'loc_run') {
+                ["二塁", "三塁", "本塁"].forEach(b => createBtn(b, () => {
+                    state.outs++; 
+                    addLog(`<span class="out-label">アウト</span> [${title}: ${b}]`, "(走者)"); 
+                    if(state.outs>=3) setTimeout(()=>confirm("3アウト交代？") && changeInning(), 100);
+                    closeMenu(); updateUI();
+                }));
+            }
+            document.getElementById('modal-overlay').style.display = 'flex';
+        }
+
+        function createBtn(text, onClick) {
+            const b = document.createElement('button'); b.className = 'modal-btn'; b.innerText = text; b.onclick = onClick;
+            document.getElementById('modal-grid').appendChild(b);
+        }
+        function closeMenu() { document.getElementById('modal-overlay').style.display = 'none'; }
+
+        function recordOnBase(type, zone) {
+            saveState(); 
+            if(type !== "振り逃げ" && type !== "四球") state.hits[state.isTop ? 't' : 'b']++;
+            if(type === "HR") { addScore(1 + state.runners.filter(r=>r).length); state.runners = [false,false,false]; }
+            else { 
+                if(type==="3BH") state.runners=[false,false,true]; 
+                else if(type==="2BH") state.runners=[false,true,false]; 
+                else state.runners[0]=true;
+            }
+            const zoneText = zoneMap[zone] || "";
+            addLog(`<b>${type}</b> ${zoneText ? '['+zoneText+']' : ''}`, getCurrentName());
+            nextBatter(); updateUI(); closeMenu();
+        }
+
+        function recordOut(type, dir) {
+            saveState(); state.outs++;
+            addLog(`<span class="out-label">アウト</span> [${dir}${type}]`, getCurrentName());
+            if(state.outs>=3) setTimeout(()=>confirm("3アウト交代？") && changeInning(), 100);
+            nextBatter(); updateUI();
+        }
+
+        function recordPlay(main, sub, advance) {
+            saveState(); addLog(`${main} [${sub}]`, advance ? getCurrentName() : "(走者)");
+            if(advance) nextBatter(); updateUI(); closeMenu();
+        }
+
+        function confirmDP() {
+            if(confirm("併殺記録？")) { 
+                saveState(); state.outs+=2; 
+                addLog('<span class="out-label">アウト×2</span> [併殺打]', getCurrentName()); 
+                nextBatter(); updateUI(); 
+            }
+        }
+
+        function changeInning() {
+            saveState(); state.runners = [false,false,false]; state.outs = 0;
+            if(!state.isTop) state.inn++; state.isTop = !state.isTop;
+            addLog(`--- ${state.inn}回${state.isTop?'表':'裏'} ---`);
+            updateUI(); updateFieldNames();
+        }
+
+        function nextBatter() { if(state.isTop) state.order.t = (state.order.t % 9) + 1; else state.order.b = (state.order.b % 9) + 1; updateUI(); }
+
+        function addScore(n) {
+            const t = state.isTop?'t':'b'; if(state.inn <= 9) state.score[t][state.inn-1] += n;
+            if(n>0) addLog(`<span style="color:var(--accent-orange)">得点+${n}</span>`);
+            updateUI();
+        }
+
+        function addLog(msg, name) {
+            const d = document.createElement('div'); d.className = 'log-line';
+            d.innerHTML = name ? `<span class="log-name">${name} :</span> ${msg}` : msg;
+            document.getElementById('log').prepend(d);
+        }
+
+        function updateUI() {
+            const tName = document.getElementById(`team-name-${state.isTop?'top':'bot'}`).value || (state.isTop?'先攻':'後攻');
+            document.getElementById('game-info').innerText = `${state.inn}回${state.isTop?'表':'裏'} (${tName} 攻撃中)`;
+            document.getElementById('o1').className = state.outs>=1 ? 'out-dot out-active':'out-dot';
+            document.getElementById('o2').className = state.outs>=2 ? 'out-dot out-active':'out-dot';
+            ['t','b'].forEach(tm => {
+                let sum=0; state.score[tm].forEach((s,i) => { if(i<7) document.querySelector(`#${tm==='t'?'top':'bot'}-row .s-${i+1}`).innerText = s; sum+=s; });
+                const r = document.querySelector(`#${tm==='t'?'top':'bot'}-row`);
+                r.querySelector('.r-t').innerText = sum; r.querySelector('.h-t').innerText = state.hits[tm];
+            });
+            [1,2,3].forEach(i => { const b = document.getElementById(`base-${i}`); if(state.runners[i-1]) b.classList.add('runner'); else b.classList.remove('runner'); });
+            document.querySelectorAll('.input-row').forEach(e=>e.classList.remove('current-batter-row'));
+            const side = state.isTop?'top':'bot'; const o = state.isTop?state.order.t:state.order.b;
+            document.getElementById(`row-${side}-${o}`).classList.add('current-batter-row');
+        }
+
+        function toggleBase(n) { state.runners[n-1] = !state.runners[n-1]; updateUI(); }
+        function saveState() { historyStack.push(JSON.parse(JSON.stringify(state))); }
+        function undo() { if(historyStack.length) { state=historyStack.pop(); updateUI(); updateFieldNames(); document.getElementById('log').firstChild.remove(); } }
+    </script>
+</body>
+</html>
